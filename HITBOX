@@ -1,0 +1,152 @@
+--[[
+	Hitbox Adjuster — ZyronX UI Edition
+	Keybind: Press K to Open / Close
+	Type any number for size
+]]
+
+-- Local setting
+local player = game.Players.LocalPlayer
+local servicePlayer = game:GetService("Players")
+local userInputService = game:GetService("UserInputService")
+local runService = game:GetService("RunService")
+
+-- Load ZyronX UI Library
+local Library = loadstring(game:HttpGetAsync("https://pastefy.app/YoX4PJmf/raw"))()
+
+-- Window Configuration
+local Window = Library:CreateWindow({
+    Title = "Hitbox Adjuster",
+    Subtitle = "Press K to Toggle",
+    SubtitleColor = Color3.fromRGB(190, 140, 255),
+    SphereText = true,
+    SphereWords = "HB",
+    SphereIconSize = 36
+})
+
+-- ========== TOGGLE UI WITH K KEY ==========
+userInputService.InputBegan:Connect(function(input, gp)
+    if gp then return end
+    if input.KeyCode == Enum.KeyCode.K then
+        if Window.MainFrame.Visible then
+            Window.MainFrame.Visible = false
+        else
+            Window.MainFrame.Visible = true
+        end
+    end
+end)
+
+-- ========== HITBOX LOGIC ==========
+local bodyParts = { "Head" }
+local hitboxSizes = { Head = 0 }
+local hitboxTransparency = { Head = 0.5 }
+local originalSizes = {}
+local originalTransparency = {}
+
+local function ResizeBodyPart(targetPlayer, partName, size)
+    if targetPlayer == player then return end
+    local character = targetPlayer.Character
+    if not character then return end
+    local part = character:FindFirstChild(partName)
+    if not part then return end
+
+    if not originalSizes[part] then originalSizes[part] = part.Size end
+    if not originalTransparency[part] then originalTransparency[part] = part.Transparency end
+
+    local newSize = math.max(size, 0.1)
+    part.Size = Vector3.new(newSize, newSize, newSize)
+    part.Transparency = hitboxTransparency[partName]
+    part.CanCollide = false
+    part.Massless = true
+    part.Anchored = false
+
+    if size <= 0 then
+        part.Size = originalSizes[part]
+        part.Transparency = originalTransparency[part]
+    end
+end
+
+local function updateOtherPlayers()
+    for _, otherPlayer in ipairs(servicePlayer:GetPlayers()) do
+        if otherPlayer ~= player and otherPlayer.Character then
+            ResizeBodyPart(otherPlayer, "Head", hitboxSizes.Head)
+        end
+    end
+end
+
+runService.Heartbeat:Connect(updateOtherPlayers)
+
+local function UpdateTransparency(partName, transparency)
+    for _, otherPlayer in ipairs(servicePlayer:GetPlayers()) do
+        if otherPlayer ~= player and otherPlayer.Character then
+            local part = otherPlayer.Character:FindFirstChild(partName)
+            if part then part.Transparency = transparency end
+        end
+    end
+end
+
+-- ========== UI TAB & CONTROLS ==========
+local MainTab = Window:CreateTab("Settings", true, false)
+local Page = MainTab:CreatePage("Main")
+local Section = Page:CreateSection("Hitbox Controls")
+
+-- ✅ TEXT INPUT — TYPE ANY SIZE YOU WANT
+Section:AddTextbox("Hitbox Size", "0", function(inputText)
+    local num = tonumber(inputText)
+    if num then
+        hitboxSizes.Head = math.max(num, 0)
+        Library:Notify({
+            Title = "Size Updated",
+            Description = "Head size set to: " .. math.floor(num),
+            Duration = 2
+        })
+    else
+        Library:Notify({
+            Title = "Invalid Number",
+            Description = "Please type a valid number",
+            Duration = 2
+        })
+    end
+end, {
+    Title = "Type Size Value",
+    Description = "Enter any number — 0 = normal, 10 = bigger, 50 = huge"
+})
+
+-- Transparency Slider
+Section:AddSlider("Transparency", 0, 100, 50, function(value)
+    local trans = value / 100
+    hitboxTransparency.Head = trans
+    UpdateTransparency("Head", trans)
+end, {
+    Title = "Head Transparency",
+    Description = "0 = Fully Visible, 100 = Invisible"
+})
+
+-- Reset Button
+Section:AddButton("Reset All", function()
+    hitboxSizes.Head = 0
+    hitboxTransparency.Head = 0.5
+    for _, otherPlayer in ipairs(servicePlayer:GetPlayers()) do
+        if otherPlayer ~= player and otherPlayer.Character then
+            local part = otherPlayer.Character:FindFirstChild("Head")
+            if part and originalSizes[part] then
+                part.Size = originalSizes[part]
+                part.Transparency = originalTransparency[part] or 0.5
+            end
+        end
+    end
+    Library:Notify({
+        Title = "Reset",
+        Description = "Hitbox restored to normal",
+        Duration = 2
+    })
+end)
+
+-- Auto-update new players
+servicePlayer.PlayerAdded:Connect(function(newPlayer)
+    if newPlayer ~= player then
+        newPlayer.CharacterAdded:Connect(function()
+            task.wait(1)
+            ResizeBodyPart(newPlayer, "Head", hitboxSizes.Head)
+        end)
+    end
+end)
